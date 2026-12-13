@@ -47,8 +47,6 @@ import java.util.List;
 
 public class DungeonBuilder {
 
-    public static final DungeonGenerator DEFAULT_GENERATOR = new DefaultDungeonGenerator();
-
     public Position2D start;
 
     public DungeonLayer[] layers;
@@ -87,7 +85,7 @@ public class DungeonBuilder {
                         generationContext.randomState().sampler()).value();
 
         DungeonType type = DungeonType.randomType(this.generationContext.registryAccess().registryOrThrow(Registries.BIOME).getKey(this.biome), this.generationContext.random());
-        generateLayout(type, DEFAULT_GENERATOR);
+        generateLayout(type, new DefaultDungeonGenerator());
 
         List<DungeonPiece> pieces = Lists.newArrayList();
         DungeonPiece entrance = new DungeonEntrance();

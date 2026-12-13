@@ -29,8 +29,6 @@ import xiroc.dungeoncrawl.dungeon.generator.layer.LayerGenerator;
 import xiroc.dungeoncrawl.dungeon.generator.layer.LayerGeneratorSettings;
 import xiroc.dungeoncrawl.util.Position2D;
 
-import java.util.Random;
-
 public class DefaultDungeonGenerator extends DungeonGenerator {
 
     private int secretRoomLayer;
@@ -45,7 +43,7 @@ public class DefaultDungeonGenerator extends DungeonGenerator {
 
     @Override
     public void initializeLayer(LayerGeneratorSettings settings, DungeonBuilder dungeonBuilder, RandomSource rand, int layer, boolean isLastLayer) {
-        this.layerGenerator = this.type.getLayer(layer).layerType().layerGenerator;
+        this.layerGenerator = this.type.getLayer(layer).layerType().createGenerator();
         this.layerGenerator.initializeLayer(settings, dungeonBuilder, rand, layer, isLastLayer);
     }
 

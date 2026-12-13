@@ -30,8 +30,6 @@ import java.util.Random;
  */
 public class RoguelikeLayerGenerator extends LayerGenerator {
 
-    public static final RoguelikeLayerGenerator INSTANCE = new RoguelikeLayerGenerator();
-
     public RoguelikeLayerGenerator() {
         super();
     }

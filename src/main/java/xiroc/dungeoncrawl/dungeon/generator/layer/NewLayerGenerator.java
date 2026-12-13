@@ -47,8 +47,6 @@ public class NewLayerGenerator extends LayerGenerator {
 
     private int megaNodes;
 
-    public static final NewLayerGenerator INSTANCE = new NewLayerGenerator();
-
     private boolean secretRoom;
     private final ArrayList<DungeonCorridor> corridors;
     private ArrayList<LayerElement> newElements;
@@ -72,7 +70,7 @@ public class NewLayerGenerator extends LayerGenerator {
 
     private static final Consumer<NewLayerGenerator> ON_STAIRS_PLACED = (generator) -> generator.placeStairs = false;
 
-    private NewLayerGenerator() {
+    public NewLayerGenerator() {
         this.corridors = new ArrayList<>();
     }
 
