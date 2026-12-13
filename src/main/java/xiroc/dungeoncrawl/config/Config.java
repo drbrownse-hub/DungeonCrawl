@@ -39,6 +39,7 @@ public class Config {
             CUSTOM_SPAWNERS,
             NO_NETHER_STUFF,
             SOLID,
+            ERODE_EXPOSED_ROOMS,
             NATURAL_DESPAWN,
             EXTENDED_DEBUG,
             TICK_FALLING_BLOCKS,
@@ -72,6 +73,9 @@ public class Config {
         CORRIDOR_ADAPTIVE_CHANCE = BUILDER
                 .comment("Chance for a corridor or chamber connector to adapt to cave air in randomized mode.")
                 .defineInRange("corridor_adaptive_chance", 0.05, 0.0, 1.0);
+        ERODE_EXPOSED_ROOMS = BUILDER
+                .comment("Make exposed rooms and chambers adapt to terrain. Legacy cave integration bypasses this setting.")
+                .define("erode_exposed_rooms", true);
         TICK_FALLING_BLOCKS = BUILDER
                 .comment(SEPARATOR_LINE +
                         " Whether falling blocks like sand or gravel should drop down after being placed during dungeon generation.\n")

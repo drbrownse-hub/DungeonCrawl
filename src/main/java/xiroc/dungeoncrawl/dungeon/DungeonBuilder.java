@@ -27,7 +27,9 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import xiroc.dungeoncrawl.DungeonCrawl;
 import xiroc.dungeoncrawl.config.Config;
@@ -43,7 +45,9 @@ import xiroc.dungeoncrawl.theme.SecondaryTheme;
 import xiroc.dungeoncrawl.theme.Theme;
 import xiroc.dungeoncrawl.util.Position2D;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class DungeonBuilder {
 
@@ -208,6 +212,8 @@ public class DungeonBuilder {
 
     private void postProcessDungeon(List<DungeonPiece> pieces, DungeonType type, RandomSource rand,
                                     Config.CaveIntegration caveIntegration, PositionalRandomFactory caveRandom) {
+        boolean erodeExposedRooms = caveIntegration != Config.CaveIntegration.LEGACY && Config.ERODE_EXPOSED_ROOMS.get();
+        Map<Long, Integer> surfaceHeights = new HashMap<>();
         for (int i = 0; i < layers.length; i++) {
             DungeonLayer layer = layers[i];
             ModelSelector modelSelector = type.getLayer(i).modelSelector();
@@ -244,24 +250,27 @@ public class DungeonBuilder {
                                     startPos.getY() - i * 9, startPos.getZ() + z * 9);
                         }
 
-                        tile.piece.createBoundingBox();
-
-                        if (tile.piece.getDungeonPieceType() == DungeonPiece.NODE_ROOM) {
+                        DungeonPiece piece = tile.piece;
+                        if (piece.getDungeonPieceType() == DungeonPiece.NODE_ROOM) {
                             layer.rotateNode(tile, rand);
                         }
+                        piece.createBoundingBox();
 
-                        DungeonPiece piece = tile.piece;
-                        piece.setSolidPlacement(chooseSolidPlacement(piece, caveIntegration, caveRandom));
+                        boolean solid = chooseSolidPlacement(piece, caveIntegration, caveRandom);
+                        int firstChild = pieces.size();
                         if (piece.hasChildPieces()) {
-                            int firstChild = pieces.size();
                             piece.addChildPieces(pieces, this, type, modelSelector, i, rand);
-                            for (int childIndex = firstChild; childIndex < pieces.size(); childIndex++) {
-                                DungeonPiece child = pieces.get(childIndex);
-                                boolean solid = child.getDungeonPieceType() == DungeonPiece.MULTIPART_PIECE
-                                        ? piece.isSolidPlacement()
-                                        : chooseSolidPlacement(child, caveIntegration, caveRandom);
-                                child.setSolidPlacement(solid);
-                            }
+                        }
+                        if (solid && erodeExposedRooms && canErode(piece) && isRoomExposed(piece, pieces, firstChild, surfaceHeights)) {
+                            solid = false;
+                        }
+                        piece.setSolidPlacement(solid);
+                        for (int childIndex = firstChild; childIndex < pieces.size(); childIndex++) {
+                            DungeonPiece child = pieces.get(childIndex);
+                            boolean childSolid = child.getDungeonPieceType() == DungeonPiece.MULTIPART_PIECE
+                                    ? solid
+                                    : chooseSolidPlacement(child, caveIntegration, caveRandom);
+                            child.setSolidPlacement(childSolid);
                         }
 
                         tile.piece.setup(rand);
@@ -269,6 +278,44 @@ public class DungeonBuilder {
                     }
                 }
         }
+    }
+
+    private static boolean canErode(DungeonPiece piece) {
+        return piece.model != null && switch (piece.getDungeonPieceType()) {
+            case DungeonPiece.ROOM, DungeonPiece.SIDE_ROOM, DungeonPiece.NODE_ROOM, DungeonPiece.MEGA_NODE_PART ->
+                    !isTreasureRoom(piece);
+            default -> false;
+        };
+    }
+
+    private boolean isRoomExposed(DungeonPiece piece, List<DungeonPiece> pieces, int firstChild, Map<Long, Integer> surfaceHeights) {
+        if (isRoofExposed(piece.getBoundingBox(), surfaceHeights)) {
+            return true;
+        }
+        for (int index = firstChild; index < pieces.size(); index++) {
+            DungeonPiece child = pieces.get(index);
+            if (child.getDungeonPieceType() == DungeonPiece.MULTIPART_PIECE
+                    && isRoofExposed(child.getBoundingBox(), surfaceHeights)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isRoofExposed(BoundingBox roof, Map<Long, Integer> surfaceHeights) {
+        int[] sampleX = {roof.minX(), roof.minX() + (roof.maxX() - roof.minX()) / 2, roof.maxX()};
+        int[] sampleZ = {roof.minZ(), roof.minZ() + (roof.maxZ() - roof.minZ()) / 2, roof.maxZ()};
+        for (int x : sampleX) {
+            for (int z : sampleZ) {
+                int surfaceY = surfaceHeights.computeIfAbsent(BlockPos.asLong(x, 0, z), key ->
+                        generationContext.chunkGenerator().getFirstOccupiedHeight(x, z,
+                                Heightmap.Types.WORLD_SURFACE_WG, generationContext.heightAccessor(), generationContext.randomState()));
+                if (surfaceY <= roof.maxY()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean chooseSolidPlacement(DungeonPiece piece, Config.CaveIntegration mode, PositionalRandomFactory random) {
