@@ -27,14 +27,18 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import xiroc.dungeoncrawl.DungeonCrawl;
 import xiroc.dungeoncrawl.config.Config;
 import xiroc.dungeoncrawl.dungeon.generator.DefaultDungeonGenerator;
 import xiroc.dungeoncrawl.dungeon.generator.DungeonGenerator;
+import xiroc.dungeoncrawl.dungeon.model.DungeonModels;
 import xiroc.dungeoncrawl.dungeon.model.ModelSelector;
 import xiroc.dungeoncrawl.dungeon.piece.DungeonEntrance;
 import xiroc.dungeoncrawl.dungeon.piece.DungeonPiece;
+import xiroc.dungeoncrawl.dungeon.piece.room.DungeonNodeRoom;
+import xiroc.dungeoncrawl.dungeon.treasure.Loot;
 import xiroc.dungeoncrawl.theme.SecondaryTheme;
 import xiroc.dungeoncrawl.theme.Theme;
 import xiroc.dungeoncrawl.util.Position2D;
@@ -57,6 +61,7 @@ public class DungeonBuilder {
     public Theme theme, catacombsTheme, lowerCatacombsTheme, bottomTheme;
     public SecondaryTheme secondaryTheme, catacombsSecondaryTheme, lowerCatacombsSecondaryTheme, bottomSecondaryTheme;
 
+    private static final long CAVE_INTEGRATION_SALT = 0x5D1B77816E7C3A4FL;
     private static final int GRID_SIZE = 17;
     private static final int HALF_GRID_SIZE = GRID_SIZE >> 1;
 
@@ -98,9 +103,12 @@ public class DungeonBuilder {
         entrance.theme = this.theme;
         entrance.secondaryTheme = this.secondaryTheme;
 
+        Config.CaveIntegration caveIntegration = Config.CAVE_INTEGRATION.get();
+        PositionalRandomFactory caveRandom = RandomSource.create(generationContext.seed() ^ CAVE_INTEGRATION_SALT).forkPositional();
+        entrance.setSolidPlacement(chooseSolidPlacement(entrance, caveIntegration, caveRandom));
         pieces.add(entrance);
 
-        postProcessDungeon(pieces, type, this.generationContext.random());
+        postProcessDungeon(pieces, type, this.generationContext.random(), caveIntegration, caveRandom);
         return pieces;
     }
 
@@ -200,7 +208,8 @@ public class DungeonBuilder {
         }
     }
 
-    private void postProcessDungeon(List<DungeonPiece> pieces, DungeonType type, RandomSource rand) {
+    private void postProcessDungeon(List<DungeonPiece> pieces, DungeonType type, RandomSource rand,
+                                    Config.CaveIntegration caveIntegration, PositionalRandomFactory caveRandom) {
         for (int i = 0; i < layers.length; i++) {
             DungeonLayer layer = layers[i];
             ModelSelector modelSelector = type.getLayer(i).modelSelector();
@@ -243,8 +252,18 @@ public class DungeonBuilder {
                             layer.rotateNode(tile, rand);
                         }
 
-                        if (tile.piece.hasChildPieces()) {
-                            tile.piece.addChildPieces(pieces, this, type, modelSelector, i, rand);
+                        DungeonPiece piece = tile.piece;
+                        piece.setSolidPlacement(chooseSolidPlacement(piece, caveIntegration, caveRandom));
+                        if (piece.hasChildPieces()) {
+                            int firstChild = pieces.size();
+                            piece.addChildPieces(pieces, this, type, modelSelector, i, rand);
+                            for (int childIndex = firstChild; childIndex < pieces.size(); childIndex++) {
+                                DungeonPiece child = pieces.get(childIndex);
+                                boolean solid = child.getDungeonPieceType() == DungeonPiece.MULTIPART_PIECE
+                                        ? piece.isSolidPlacement()
+                                        : chooseSolidPlacement(child, caveIntegration, caveRandom);
+                                child.setSolidPlacement(solid);
+                            }
                         }
 
                         tile.piece.setup(rand);
@@ -252,6 +271,34 @@ public class DungeonBuilder {
                     }
                 }
         }
+    }
+
+    private static boolean chooseSolidPlacement(DungeonPiece piece, Config.CaveIntegration mode, PositionalRandomFactory random) {
+        return switch (mode) {
+            case LEGACY -> Config.SOLID.get();
+            case SOLID -> true;
+            case ADAPTIVE -> false;
+            case RANDOMIZED -> {
+                if (isTreasureRoom(piece)) {
+                    yield true;
+                }
+                double adaptiveChance = switch (piece.getDungeonPieceType()) {
+                    case DungeonPiece.ROOM, DungeonPiece.SIDE_ROOM -> Config.ROOM_ADAPTIVE_CHANCE.get();
+                    case DungeonPiece.NODE_ROOM, DungeonPiece.MEGA_NODE_PART -> Config.CHAMBER_ADAPTIVE_CHANCE.get();
+                    case DungeonPiece.CORRIDOR -> piece.model != null && DungeonModels.SECRET_ROOM_ENTRANCE.equals(piece.model.getKey())
+                            ? 0.0 : Config.CORRIDOR_ADAPTIVE_CHANCE.get();
+                    case DungeonPiece.NODE_CONNECTOR -> Config.CORRIDOR_ADAPTIVE_CHANCE.get();
+                    default -> 0.0;
+                };
+                yield adaptiveChance <= 0.0 || random.at(piece.x, piece.y, piece.z).nextDouble() >= adaptiveChance;
+            }
+        };
+    }
+
+    private static boolean isTreasureRoom(DungeonPiece piece) {
+        return piece instanceof DungeonNodeRoom room && room.lootRoom
+                || piece.model != null && (DungeonModels.LOOT_ROOM.equals(piece.model.getKey())
+                || Loot.CHEST_TREASURE.equals(piece.model.getLootTable()));
     }
 
     public static boolean isBlockProtected(LevelAccessor world, BlockPos pos) {

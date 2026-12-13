@@ -22,6 +22,13 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 
 public class Config {
 
+    public enum CaveIntegration {
+        LEGACY, SOLID, ADAPTIVE, RANDOMIZED
+    }
+
+    public static final ModConfigSpec.EnumValue<CaveIntegration> CAVE_INTEGRATION;
+    public static final ModConfigSpec.DoubleValue ROOM_ADAPTIVE_CHANCE, CHAMBER_ADAPTIVE_CHANCE, CORRIDOR_ADAPTIVE_CHANCE;
+
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
     public static final ModConfigSpec CONFIG;
@@ -51,8 +58,20 @@ public class Config {
         BUILDER.push("World Generation");
         SOLID = BUILDER
                 .comment(SEPARATOR_LINE +
-                        " When enabled, the dungeons will ignore caves instead of trying to adjust to them (by not generating specific blocks).\n")
+                        " In legacy cave integration mode, determines whether dungeon pieces fill cave air.\n")
                 .define("solid", false);
+        CAVE_INTEGRATION = BUILDER
+                .comment("How new dungeon pieces interact with caves. RANDOMIZED chooses per piece; LEGACY uses solid.")
+                .defineEnum("cave_integration", CaveIntegration.RANDOMIZED);
+        ROOM_ADAPTIVE_CHANCE = BUILDER
+                .comment("Chance for a regular or side room to adapt to cave air in randomized mode.")
+                .defineInRange("room_adaptive_chance", 0.20, 0.0, 1.0);
+        CHAMBER_ADAPTIVE_CHANCE = BUILDER
+                .comment("Chance for a chamber to adapt to cave air in randomized mode.")
+                .defineInRange("chamber_adaptive_chance", 0.10, 0.0, 1.0);
+        CORRIDOR_ADAPTIVE_CHANCE = BUILDER
+                .comment("Chance for a corridor or chamber connector to adapt to cave air in randomized mode.")
+                .defineInRange("corridor_adaptive_chance", 0.05, 0.0, 1.0);
         TICK_FALLING_BLOCKS = BUILDER
                 .comment(SEPARATOR_LINE +
                         " Whether falling blocks like sand or gravel should drop down after being placed during dungeon generation.\n")

@@ -23,6 +23,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelAccessor;
@@ -66,6 +67,7 @@ import java.util.List;
 
 public abstract class DungeonPiece extends StructurePiece {
 
+    private static final String KEY_SOLID_PLACEMENT = "SolidPlacement";
     private static final BoundingBox EMPTY_BOX = new BoundingBox(0, 0, 0, 0, 0, 0);
 
     public static final int CORRIDOR = 0;
@@ -93,6 +95,7 @@ public abstract class DungeonPiece extends StructurePiece {
     public SecondaryTheme secondaryTheme;
 
     public Position2D gridPosition;
+    private Boolean solidPlacement;
 
     public DungeonPiece(StructurePieceType p_i51343_1_) {
         super(p_i51343_1_, 0, EMPTY_BOX);
@@ -143,6 +146,10 @@ public abstract class DungeonPiece extends StructurePiece {
             this.variation = p_i51343_2_.getByteArray("variation");
         }
 
+        if (p_i51343_2_.contains(KEY_SOLID_PLACEMENT, Tag.TAG_BYTE)) {
+            this.solidPlacement = p_i51343_2_.getBoolean(KEY_SOLID_PLACEMENT);
+        }
+
         createBoundingBox();
     }
 
@@ -160,6 +167,9 @@ public abstract class DungeonPiece extends StructurePiece {
         tagCompound.putInt("z", z);
         tagCompound.putInt("stage", stage);
         tagCompound.putInt("rotation", Orientation.rotationAsInt(this.rotation));
+        if (solidPlacement != null) {
+            tagCompound.putBoolean(KEY_SOLID_PLACEMENT, solidPlacement);
+        }
 
         if (model != null) {
             tagCompound.putString("model", model.getKey().toString());
@@ -182,6 +192,14 @@ public abstract class DungeonPiece extends StructurePiece {
         if (variation != null) {
             tagCompound.putByteArray("variation", variation);
         }
+    }
+
+    public final void setSolidPlacement(boolean solid) {
+        this.solidPlacement = solid;
+    }
+
+    public final boolean isSolidPlacement() {
+        return solidPlacement != null ? solidPlacement : Config.SOLID.get();
     }
 
     public abstract int getDungeonPieceType();
@@ -336,7 +354,7 @@ public abstract class DungeonPiece extends StructurePiece {
         if (world.isEmptyBlock(position) && !placementBehaviour.isSolid(world, position, rotation, world.getRandom())) {
             if (placementBehaviour.airBlock != null) {
                 state = placementBehaviour.airBlock.apply(theme, secondaryTheme).get(world, position, random);
-            } else if (!fillAir && !Config.SOLID.get()) {
+            } else if (!fillAir && !isSolidPlacement()) {
                 return;
             }
         }
