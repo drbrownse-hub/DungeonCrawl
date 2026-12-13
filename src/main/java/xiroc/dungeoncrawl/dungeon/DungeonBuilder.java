@@ -92,13 +92,13 @@ public class DungeonBuilder {
         generateLayout(type, new DefaultDungeonGenerator());
 
         List<DungeonPiece> pieces = Lists.newArrayList();
-        DungeonPiece entrance = new DungeonEntrance();
+        DungeonEntrance entrance = new DungeonEntrance();
         entrance.setWorldPosition(startPos.getX() + layers[0].start.x * 9, startPos.getY() + 9,
                 startPos.getZ() + layers[0].start.z * 9);
         entrance.stage = 0;
 
         entrance.model = type.entrances().roll(generationContext.random());
-        entrance.createBoundingBox();
+        entrance.prepareBounds(generationContext);
 
         determineThemes();
 

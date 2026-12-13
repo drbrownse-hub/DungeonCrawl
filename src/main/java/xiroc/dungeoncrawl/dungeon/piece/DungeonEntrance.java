@@ -29,14 +29,15 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import xiroc.dungeoncrawl.DungeonCrawl;
 import xiroc.dungeoncrawl.dungeon.DungeonBuilder;
 import xiroc.dungeoncrawl.dungeon.PlacementConfiguration;
-import xiroc.dungeoncrawl.init.ModStructurePieceTypes;
 import xiroc.dungeoncrawl.dungeon.model.DungeonModel;
 import xiroc.dungeoncrawl.dungeon.model.DungeonModels;
 import xiroc.dungeoncrawl.dungeon.model.ModelSelector;
+import xiroc.dungeoncrawl.init.ModStructurePieceTypes;
 
 import java.util.List;
 
@@ -68,29 +69,25 @@ public class DungeonEntrance extends DungeonPiece {
         }
 
         if (this.surfaceHeight == null) {
+            // Older starts measured the surface when their first chunk was placed.
             this.surfaceHeight = worldIn.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x + 4, z + 4);
         }
-        int cursorHeight = y;
+        int entranceY = Math.max(y, surfaceHeight);
 
         DungeonModel staircaseLayer = DungeonModels.KEY_TO_MODEL.get(DungeonModels.STAIRCASE_LAYER);
-        Rotation layerRotation = Rotation.NONE;
-        while (cursorHeight < surfaceHeight) {
+        for (int layerY = y; layerY < entranceY; layerY++) {
             buildModel(staircaseLayer, worldIn, structureBoundingBoxIn,
-                    new BlockPos(x + 2, cursorHeight, z + 2), randomIn, PlacementConfiguration.DEFAULT, theme, secondaryTheme, stage, layerRotation, true, false);
-            layerRotation = layerRotation.getRotated(Rotation.CLOCKWISE_90);
-            cursorHeight++;
+                    staircasePosition(layerY), randomIn, PlacementConfiguration.DEFAULT, theme, secondaryTheme,
+                    stage, rotationAt(layerY), true, false);
         }
 
-        BlockPos pos = new BlockPos(x + 4, cursorHeight, z + 4).offset(rotatedOffset(model.getOffset(), layerRotation, model));
+        Rotation layerRotation = rotationAt(entranceY);
+        BlockPos pos = entrancePosition(entranceY, layerRotation);
 
         buildModel(model, worldIn, structureBoundingBoxIn, pos, randomIn, PlacementConfiguration.DEFAULT, theme, secondaryTheme, stage, layerRotation, true, true);
         placeFeatures(worldIn, structureBoundingBoxIn, theme, secondaryTheme, randomIn, stage);
 
-        // A custom bounding box for decorations (eg. vines placement).
-        // The original bounding box of this piece goes from the bottom to the top of the world,
-        //  since the ground height is unknown up to the point of actual generation.
-        // And because we don't want the decorations to decorate everything from top to bottom,
-        //  we use a custom bounding box for them.
+        // Decorations are confined to the surface entrance.
         BoundingBox populationBox = model.createBoundingBox(pos, layerRotation);
         decorate(worldIn, pos, theme, randomIn, structureBoundingBoxIn, populationBox, model);
     }
@@ -104,26 +101,43 @@ public class DungeonEntrance extends DungeonPiece {
         };
     }
 
+    public void prepareBounds(Structure.GenerationContext context) {
+        this.surfaceHeight = context.chunkGenerator().getFirstFreeHeight(x + 4, z + 4, Heightmap.Types.WORLD_SURFACE_WG,
+                context.heightAccessor(), context.randomState());
+        createBoundingBox();
+    }
+
     @Override
     public void createBoundingBox() {
-        if (model != null) {
-            /*
-             * Since the rotation depends on the ground height, which is unknown,
-             *  we have to create a bounding box that contains all four possible rotations of this piece.
-             */
-            Vec3i defaultOffset = model.getOffset();
-            Vec3i clockwise90 = rotatedOffset(defaultOffset, Rotation.CLOCKWISE_90, model);
-            Vec3i clockwise180 = rotatedOffset(defaultOffset, Rotation.CLOCKWISE_180, model);
-            Vec3i counterClockwise90 = rotatedOffset(defaultOffset, Rotation.COUNTERCLOCKWISE_90, model);
-
-            int minOffsetX = Math.min(Math.min(defaultOffset.getX(), clockwise90.getX()), Math.min(clockwise180.getX(), counterClockwise90.getX()));
-            int minOffsetZ = Math.min(Math.min(defaultOffset.getZ(), clockwise90.getZ()), Math.min(clockwise180.getZ(), counterClockwise90.getZ()));
-
-            int x = this.x + 4 + minOffsetX;
-            int z = this.z + 4 + minOffsetZ;
-
-            this.boundingBox = new BoundingBox(x, 0, z, x + Math.max(model.width, model.length) - 1, 512, z + Math.max(model.width, model.length) - 1);
+        // During loading, the superclass has already read the saved box.
+        if (model == null || surfaceHeight == null) {
+            return;
         }
+        int entranceY = Math.max(y, surfaceHeight);
+        Rotation entranceRotation = rotationAt(entranceY);
+        BoundingBox bounds = model.createBoundingBox(entrancePosition(entranceY, entranceRotation), entranceRotation);
+        DungeonModel staircaseLayer = DungeonModels.KEY_TO_MODEL.get(DungeonModels.STAIRCASE_LAYER);
+        for (int layerY = y; layerY < entranceY; layerY++) {
+            bounds.encapsulate(staircaseLayer.createBoundingBox(staircasePosition(layerY), rotationAt(layerY)));
+        }
+        this.boundingBox = bounds;
+    }
+
+    private Rotation rotationAt(int layerY) {
+        return switch ((layerY - y) % 4) {
+            case 1 -> Rotation.CLOCKWISE_90;
+            case 2 -> Rotation.CLOCKWISE_180;
+            case 3 -> Rotation.COUNTERCLOCKWISE_90;
+            default -> Rotation.NONE;
+        };
+    }
+
+    private BlockPos staircasePosition(int layerY) {
+        return new BlockPos(x + 2, layerY, z + 2);
+    }
+
+    private BlockPos entrancePosition(int entranceY, Rotation rotation) {
+        return new BlockPos(x + 4, entranceY, z + 4).offset(rotatedOffset(model.getOffset(), rotation, model));
     }
 
     @Override
